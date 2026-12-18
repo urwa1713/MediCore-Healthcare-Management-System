@@ -1,7 +1,14 @@
 # Build directories
 build/
+build-*/
 cmake-build-*/
 out/
+medicore_test_output/
+
+# Runtime records, report exports, and in-progress CSV saves
+/data/*.csv
+/data/*.csv.tmp
+/data/.medicore-save/
 
 # IDE & OS files
 .vs/

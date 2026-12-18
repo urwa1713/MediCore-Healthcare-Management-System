@@ -1,34 +1,26 @@
-#include <SFML/Graphics.hpp>
-#include <SFML/Window.hpp>
+#include "gui/Application.hpp"
+#include "gui/RuntimePaths.hpp"
 
-#include <optional>
+#include <iostream>
 
 int main()
 {
-    sf::RenderWindow window(
-        sf::VideoMode({800, 600}),
-        "MediCore - SFML 3.1.0 Setup Verification"
-    );
-    window.setFramerateLimit(60);
-
-    sf::CircleShape statusIndicator(48.f);
-    statusIndicator.setFillColor(sf::Color(46, 204, 113));
-    statusIndicator.setPosition({352.f, 252.f});
-
-    while (window.isOpen())
+    // The bundled fonts and artwork use relative paths next to MediCore.exe.
+    const auto executableDir = medicore::executableDirectory();
+    std::error_code error;
+    if (!executableDir.empty()) std::filesystem::current_path(executableDir, error);
+    if (executableDir.empty() || error)
     {
-        while (const std::optional event = window.pollEvent())
-        {
-            if (event->is<sf::Event::Closed>())
-            {
-                window.close();
-            }
-        }
-
-        window.clear(sf::Color(24, 34, 48));
-        window.draw(statusIndicator);
-        window.display();
+        std::cerr << "MediCore could not open its executable directory.\n";
+        return 1;
     }
 
-    return 0;
+    medicore::Application app;
+    if (!app.initialize())
+    {
+        std::cerr << "MediCore GUI initialization failed: " << app.getLastError() << '\n';
+        return 1;
+    }
+
+    return app.run();
 }

@@ -47,8 +47,51 @@ if (MINGW AND NOT BUILD_SHARED_LIBS)
     endif ()
 endif ()
 
+set(MEDICORE_CORE_SOURCES
+    src/controllers/ScreenManager.cpp
+    src/controllers/AppController.cpp
+    src/dsa/AVLTree.cpp
+    src/dsa/DepartmentGraph.cpp
+    src/dsa/HashTable.cpp
+    src/dsa/MaxHeap.cpp
+    src/managers/PatientManager.cpp
+    src/managers/DoctorManager.cpp
+    src/managers/AppointmentManager.cpp
+    src/managers/EmergencyManager.cpp
+    src/persistence/FileManager.cpp
+)
+
+set(MEDICORE_GUI_SOURCES
+    ${MEDICORE_CORE_SOURCES}
+    src/gui/Application.cpp
+    src/gui/resources/FontManager.cpp
+    src/gui/components/DrawUtils.cpp
+    src/gui/components/IconRenderer.cpp
+    src/gui/components/Label.cpp
+    src/gui/components/Button.cpp
+    src/gui/components/Card.cpp
+    src/gui/components/StatusBadge.cpp
+    src/gui/components/TextInput.cpp
+    src/gui/components/Dropdown.cpp
+    src/gui/components/Table.cpp
+    src/gui/components/Notification.cpp
+    src/gui/components/ConfirmDialog.cpp
+    src/gui/components/Sidebar.cpp
+    src/gui/components/Header.cpp
+    src/gui/screens/DashboardScreen.cpp
+    src/gui/screens/PatientScreen.cpp
+    src/gui/screens/DoctorScreen.cpp
+    src/gui/screens/AppointmentScreen.cpp
+    src/gui/screens/EmergencyScreen.cpp
+    src/gui/screens/RoutingScreen.cpp
+    src/gui/screens/DsaMonitorScreen.cpp
+    src/gui/screens/ReportsScreen.cpp
+    src/gui/screens/DataScreen.cpp
+)
+
 add_executable(MediCore
     src/main.cpp
+    ${MEDICORE_GUI_SOURCES}
 )
 
 target_include_directories(MediCore PRIVATE
@@ -62,3 +105,61 @@ target_link_libraries(MediCore PRIVATE
     SFML::Window
     SFML::System
 )
+
+# Copy local assets (bundled Lato fonts) next to the runtime executable
+add_custom_command(TARGET MediCore POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_directory
+        "${CMAKE_CURRENT_SOURCE_DIR}/assets"
+        "$<TARGET_FILE_DIR:MediCore>/assets"
+)
+
+add_executable(MediCoreGuiTests
+    tests/gui_components_test.cpp
+    ${MEDICORE_GUI_SOURCES}
+)
+
+target_include_directories(MediCoreGuiTests PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/include
+)
+
+target_compile_features(MediCoreGuiTests PRIVATE cxx_std_17)
+
+target_link_libraries(MediCoreGuiTests PRIVATE
+    SFML::Graphics
+    SFML::Window
+    SFML::System
+)
+
+add_custom_command(TARGET MediCoreGuiTests POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_directory
+        "${CMAKE_CURRENT_SOURCE_DIR}/assets"
+        "$<TARGET_FILE_DIR:MediCoreGuiTests>/assets"
+)
+
+add_executable(MediCoreAppointmentTests
+    tests/appointment_queue_test.cpp
+    ${MEDICORE_CORE_SOURCES}
+)
+
+target_include_directories(MediCoreAppointmentTests PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/include
+)
+
+target_compile_features(MediCoreAppointmentTests PRIVATE cxx_std_17)
+
+include(CTest)
+if (BUILD_TESTING)
+    # These suites use assertions for their checks, including in Release builds.
+    foreach (test_target IN ITEMS MediCoreGuiTests MediCoreAppointmentTests)
+        if (MSVC)
+            target_compile_options(${test_target} PRIVATE /UNDEBUG)
+        else ()
+            target_compile_options(${test_target} PRIVATE -UNDEBUG)
+        endif ()
+    endforeach ()
+    file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/core-test-run")
+    add_test(NAME MediCore.Core COMMAND MediCoreAppointmentTests
+        WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/core-test-run")
+    add_test(NAME MediCore.GUI COMMAND MediCoreGuiTests
+        WORKING_DIRECTORY "$<TARGET_FILE_DIR:MediCoreGuiTests>")
+endif ()

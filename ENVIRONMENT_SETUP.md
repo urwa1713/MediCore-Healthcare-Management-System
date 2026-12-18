@@ -36,10 +36,12 @@ DSA project/
 ├── CMakeLists.txt          # CMake configuration & pinned SFML 3.1.0 FetchContent
 ├── ENVIRONMENT_SETUP.md    # Setup & build documentation
 ├── .gitignore              # Excludes build/ and IDE/OS temporary files
-├── include/                # Header files (manual data structures & modules)
-│   └── .gitkeep
-└── src/
-    └── main.cpp            # Minimal SFML 3.1.0 window verification entry point
+├── assets/                 # Fonts, brand icon and illustrations
+├── data/                   # Local records and exports, created as needed
+├── docs/                   # Architecture, requirements and viva guide
+├── include/                # Headers for the data structures, managers and screens
+├── src/                    # MediCore app and implementations
+└── tests/                  # Core and GUI checks
 ```
 
 ---
@@ -117,7 +119,14 @@ From the project root:
 .\build\bin\MediCore.exe
 ```
 
-You should see an `800x600` window titled **`MediCore - SFML 3.1.0 Setup Verification`** displaying a green circle on a dark blue background.
+The finished app opens on the MediCore dashboard. On first launch, it creates local CSV storage if needed and uses the default hospital departments and connections.
+
+### Run on another Windows PC
+
+- Keep the CMake-copied `assets/` folder beside `MediCore.exe`.
+- Although SFML is statically linked, the current WinLibs build imports `libgcc_s_seh-1.dll`, `libstdc++-6.dll` and `libwinpthread-1.dll`. On a PC without the matching MinGW `bin` folder on `PATH`, place those DLLs from the same toolchain beside the executable.
+- The standard project build uses the repository's `data/` folder. A portable executable or a differently named build directory uses `data/` next to the executable. Opening from a shortcut still uses the executable's location.
+- Windows' installed Georgia Bold is used for headings when present. The app falls back to bundled Lato Bold if it cannot load Georgia.
 
 ---
 
@@ -125,18 +134,14 @@ You should see an `800x600` window titled **`MediCore - SFML 3.1.0 Setup Verific
 
 1. **Install the toolchain** on the teammate's Windows 10/11 (64-bit) laptop using the exact `winget` commands in Section 3.
 2. **Restart the terminal / Antigravity IDE** and verify `g++`, `gcc`, `cmake`, `git`, and `ninja` all resolve and report matching versions.
-3. **Clone the MediCore repository** (do not copy the `build/` directory — it is ignored by `.gitignore` and generated locally per machine):
-   ```powershell
-   git clone <repository-url>
-   cd <repository-folder>
-   ```
+3. **Open a complete copy of the source.** Extract the submission ZIP, or clone a repository that contains `src/`, `include/`, `assets/`, and `tests/`. CMake generates the local `build/` directory.
 4. **Configure and build** using CMake and Ninja:
    ```powershell
    cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug
    cmake --build build --target MediCore
    ```
    Because `CMakeLists.txt` pins SFML to `GIT_TAG 3.1.0`, both team members automatically build the exact same SFML `3.1.0` source with matching C++17 MinGW-w64 UCRT toolchains.
-5. **Run the verification binary:**
+5. **Run MediCore:**
    ```powershell
    .\build\bin\MediCore.exe
    ```
@@ -147,3 +152,4 @@ You should see an `800x600` window titled **`MediCore - SFML 3.1.0 Setup Verific
 
 - Keep all `build/` artifacts untracked (`.gitignore`).
 - Implement all required data structures manually in `include/` and `src/` without using built-in STL containers inside data structure implementations.
+- Keep local patient and other runtime CSV records, report exports, and recovery files out of Git.
