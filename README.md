@@ -23,7 +23,7 @@ The burgundy interface uses translucent cards, an image-based background blurred
 - **Language:** C++17 (`MinGW-w64 GCC 16.2.0`, POSIX threads, UCRT)
 - **GUI Framework:** SFML `3.1.0` (fetched & statically linked via CMake `FetchContent`)
 - **Build System:** CMake `4.4.4` + Ninja `1.13.2`
-- **IDE:** Google Antigravity
+- **VS code** 
 - **Team Size:** 2
 - **Repository:** <https://github.com/urwa1713/MediCore-Healthcare-Management-System>
 
