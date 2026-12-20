@@ -20,6 +20,7 @@ public:
     ~RoutingScreen() override;
     void bindBackend(const DepartmentGraph& graph);
     bool findRoute(int start, int target);
+    bool showRecordedRoute(const int* departments, int length);
     bool isAnimating() const { return routeProgress_ < routeDistance_; }
 
     void onEnter() override;
@@ -60,6 +61,7 @@ private:
     std::string status_ = "Enter two department IDs from the directory.";
     void resetRoute();
     void clearPath();
+    void displayPath(const char* label);
     void buildLine();
     void appendPoint(sf::Vector2f point);
     void drawRoute(sf::RenderTarget& target) const;

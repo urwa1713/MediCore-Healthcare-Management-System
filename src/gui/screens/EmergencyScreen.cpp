@@ -1,5 +1,6 @@
 #include "gui/EmergencyScreen.hpp"
 
+#include "controllers/AppController.hpp"
 #include "gui/components/Card.hpp"
 #include "gui/components/DrawUtils.hpp"
 #include "gui/components/IconRenderer.hpp"
@@ -73,6 +74,22 @@ EmergencyScreen::EmergencyScreen()
     cases_.addColumn("Intake", 0.12f);
     cases_.addColumn("Destination", 0.30f);
     cases_.setDataSource(this);
+
+    const float panelRight = p.x + content.size.x - 24.0f;
+    pendingTab_ = gui::Button({{panelRight - 262.0f, p.y + 81.0f}, {100.0f, 34.0f}}, "Pending");
+    historyTab_ = gui::Button({{panelRight - 154.0f, p.y + 81.0f}, {154.0f, 34.0f}}, "Dispatch History",
+                                gui::ButtonVariant::SoftAction);
+    historyTable_.setBounds({{p.x + 394.0f, p.y + 151.0f}, {content.size.x - 418.0f, 270.0f}});
+    historyTable_.setRowHeight(31);
+    historyTable_.setEmptyMessage("No cases dispatched this session.");
+    historyTable_.addColumn("Case", 0.16f);
+    historyTable_.addColumn("Score", 0.14f);
+    historyTable_.addColumn("Intake", 0.14f);
+    historyTable_.addColumn("Destination", 0.40f);
+    historyTable_.addColumn("Hops", 0.16f);
+    historyTable_.setDataSource(&historyRows_);
+    viewRoute_ = gui::Button({{panelRight - 162.0f, p.y + 484.0f}, {148.0f, 40.0f}}, "View Route");
+    viewRoute_.setEnabled(false);
 }
 
 EmergencyScreen::~EmergencyScreen() = default;
@@ -84,6 +101,7 @@ void EmergencyScreen::bindBackend(EmergencyManager& emergencies, const Departmen
     files_ = &files;
     lastDispatched_.reset();
     requestedRoute_.reset();
+    requestedHistoryRoute_.reset();
     route_.setEnabled(false);
     patientId_.clear();
     destinationId_.clear();
@@ -116,7 +134,21 @@ void EmergencyScreen::handleEvent(const sf::Event& event)
     }
     patientId_.handleEvent(event);
     destinationId_.handleEvent(event);
-    cases_.handleEvent(event);
+    if (pendingTab_.handleEvent(event)) showHistory(false);
+    if (historyTab_.handleEvent(event)) showHistory(true);
+    if (showingHistory_)
+    {
+        if (historyTable_.handleEvent(event))
+        {
+            const auto* record = selectedDispatch();
+            viewRoute_.setEnabled(record && record->route.length > 0);
+        }
+        if (viewRoute_.handleEvent(event))
+        {
+            if (const auto* record = selectedDispatch()) requestedHistoryRoute_ = record->route;
+        }
+    }
+    else cases_.handleEvent(event);
     if (register_.handleEvent(event)) registerCase();
     if (preview_.handleEvent(event))
     {
@@ -143,6 +175,13 @@ std::optional<int> EmergencyScreen::consumeRouteDestination()
     const auto destination = requestedRoute_;
     requestedRoute_.reset();
     return destination;
+}
+
+std::optional<EmergencyScreen::RecordedRoute> EmergencyScreen::consumeHistoryRoute()
+{
+    const auto route = requestedHistoryRoute_;
+    requestedHistoryRoute_.reset();
+    return route;
 }
 
 void EmergencyScreen::registerCase()
@@ -190,11 +229,72 @@ void EmergencyScreen::dispatchCase()
         report(persistence.summaryMessage + " Dispatch reverted.", true);
         return;
     }
+    // A failed CSV save rolls back dispatch and leaves the session history alone.
+    recordDispatch(item);
     lastDispatched_ = item;
     route_.setEnabled(true);
     refresh();
     report(caseLabel(item.caseID) + " dispatched to " + departmentName(item.destinationDeptID) +
            ". Use Route After Dispatch for directions.");
+}
+
+void EmergencyScreen::recordDispatch(const EmergencyCase& item)
+{
+    DispatchRecord record;
+    record.item = item;
+    record.destination = departmentName(item.destinationDeptID);
+
+    // Capture the BFS result once, so View Route can replay this dispatch.
+    auto& route = record.route;
+    route.length = departments_->findShortestPath(AppController::DEFAULT_EMERGENCY_START_DEPT_ID,
+                                                  item.destinationDeptID, route.departments,
+                                                  DepartmentGraph::MAX_DEPARTMENTS);
+    for (int i = 0; i < route.length; ++i)
+    {
+        if (i > 0) record.routeText += " → ";
+        record.routeText += departmentName(route.departments[i]);
+    }
+    history_.push_back(record);
+    historyTable_.resetScroll();
+    historyTable_.setSelectedRow(0);
+    viewRoute_.setEnabled(route.length > 0);
+}
+
+void EmergencyScreen::showHistory(bool show)
+{
+    showingHistory_ = show;
+    pendingTab_.setVariant(show ? gui::ButtonVariant::SoftAction : gui::ButtonVariant::Primary);
+    historyTab_.setVariant(show ? gui::ButtonVariant::Primary : gui::ButtonVariant::SoftAction);
+}
+
+const EmergencyScreen::DispatchRecord& EmergencyScreen::historyRecord(int row) const
+{
+    // Append in dispatch order and display the newest record at the top.
+    return history_[history_.size() - 1 - static_cast<size_t>(row)];
+}
+
+const EmergencyScreen::DispatchRecord* EmergencyScreen::selectedDispatch() const
+{
+    const int row = historyTable_.getSelectedRow();
+    return row >= 0 ? &historyRecord(row) : nullptr;
+}
+
+int EmergencyScreen::HistoryRows::getRowCount() const
+{
+    return static_cast<int>(desk_.history_.size());
+}
+
+string EmergencyScreen::HistoryRows::getCellText(int row, int column) const
+{
+    const auto& record = desk_.historyRecord(row);
+    switch (column)
+    {
+    case 0: return caseLabel(record.item.caseID);
+    case 1: return to_string(record.item.priorityScore);
+    case 2: return to_string(record.item.intakeSequence);
+    case 3: return record.destination;
+    default: return record.route.length > 0 ? to_string(record.route.length - 1) : "No route";
+    }
 }
 
 void EmergencyScreen::refresh()
@@ -259,8 +359,12 @@ void EmergencyScreen::renderToTarget(sf::RenderTarget& window, const sf::Font& r
     gui::Card({{p.x, p.y + 64.0f}, {356.0f, 502.0f}}, "Simulated Intake", "Choose a classroom demonstration category.")
         .render(window, bold, regular);
     gui::Card({{p.x + 370.0f, p.y + 64.0f}, {content.size.x - 370.0f, 502.0f}},
-              "Pending Simulated Cases", "Max Heap priority. Earlier intake wins when scores match.")
+              showingHistory_ ? "Dispatch History" : "Pending Simulated Cases",
+              showingHistory_ ? "Dispatches from this session. Newest first."
+                              : "Max Heap priority. Earlier intake wins when scores match.")
         .render(window, bold, regular);
+    pendingTab_.render(window, regular);
+    historyTab_.render(window, regular);
     if (emergencies_)
     {
         patientId_.render(window, regular);
@@ -275,6 +379,45 @@ void EmergencyScreen::renderToTarget(sf::RenderTarget& window, const sf::Font& r
         preview_.render(window, regular);
         dispatch_.render(window, regular);
         route_.render(window, regular);
+    }
+    if (showingHistory_) renderHistory(window, regular, bold);
+    else renderPending(window, regular, bold);
+    if (emergencies_) category_.render(window, regular);
+    gui::Label(message_, 15, isError_ ? gui::theme::ErrorText : gui::theme::PrimaryText,
+               {p.x + 24.0f, p.y + 580.0f}).render(window, regular);
+}
+
+void EmergencyScreen::renderHistory(sf::RenderTarget& window, const sf::Font& regular, const sf::Font& bold) const
+{
+    historyTable_.render(window, regular);
+    const auto content = gui::layout::getContentAreaRect();
+    const auto top = content.position + sf::Vector2f{394.0f, 435.0f};
+    const float width = content.size.x - 418.0f;
+    gui::draw_utils::drawRoundedRect(window, {top, {width, 108.0f}}, 9.0f,
+                                   gui::theme::CardBottom, 1.0f, gui::theme::Border);
+    const auto* record = selectedDispatch();
+    const string heading = record ? caseLabel(record->item.caseID) + " dispatch details" : "Dispatch details";
+    gui::Label(heading, 16, gui::theme::PrimaryText, top + sf::Vector2f{14, 10}).render(window, bold);
+    if (record)
+    {
+        const string priority = string(EmergencyManager::getScoreExplanation(record->item.demoCategory)) +
+                                "  |  Intake " + to_string(record->item.intakeSequence);
+        gui::Label(priority, 14, gui::theme::SecondaryText, top + sf::Vector2f{14, 36}).render(window, regular);
+        const string path = record->route.length > 0 ? record->routeText : "No route found at dispatch.";
+        const string clipped = gui::draw_utils::fitTextToWidth(regular, path, 14, width - 192.0f);
+        gui::Label(clipped, 14, gui::theme::PrimaryText, top + sf::Vector2f{14, 65}).render(window, regular);
+    }
+    else gui::Label("Select a dispatched case to see its route.", 14, gui::theme::SecondaryText,
+                    top + sf::Vector2f{14, 65}).render(window, regular);
+    viewRoute_.render(window, regular);
+}
+
+void EmergencyScreen::renderPending(sf::RenderTarget& window, const sf::Font& regular, const sf::Font& bold) const
+{
+    const auto content = gui::layout::getContentAreaRect();
+    const auto p = content.position;
+    if (emergencies_)
+    {
         EmergencyCase root;
         if (emergencies_->peekHighestPriorityCase(root))
         {
@@ -311,9 +454,6 @@ void EmergencyScreen::renderToTarget(sf::RenderTarget& window, const sf::Font& r
     }
     if (visible == 0)
         gui::Label("No pending scores", 14, gui::theme::SecondaryText, heap + sf::Vector2f{14, 53}).render(window, regular);
-    if (emergencies_) category_.render(window, regular);
-    gui::Label(message_, 15, isError_ ? gui::theme::ErrorText : gui::theme::PrimaryText,
-               {p.x + 24.0f, p.y + 580.0f}).render(window, regular);
 }
 
 const char* EmergencyScreen::getTitle() const { return "Emergency Simulation Desk"; }

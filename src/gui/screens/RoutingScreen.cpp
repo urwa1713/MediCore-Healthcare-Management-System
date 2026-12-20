@@ -299,13 +299,38 @@ bool RoutingScreen::findRoute(int start, int target)
         status_ = "No route found between these departments.";
         return false;
     }
+    displayPath("Shortest route");
+    return true;
+}
+
+bool RoutingScreen::showRecordedRoute(const int* departments, int length)
+{
+    resetRoute();
+    status_ = "Recorded route is unavailable on the current map.";
+    if (!graph_ || !departments || length < 1 || length > DepartmentGraph::MAX_DEPARTMENTS) return false;
+
+    // Reloading can replace the graph. Draw the saved path only if its links still exist.
+    for (int i = 0; i < length; ++i)
+    {
+        if (!graph_->isValidDepartment(departments[i])) return false;
+        if (i > 0 && !graph_->hasEdge(departments[i - 1], departments[i])) return false;
+    }
+    for (int i = 0; i < length; ++i) path_[i] = departments[i];
+    length_ = length;
+    from_.setText(to_string(path_[0]));
+    to_.setText(to_string(path_[length_ - 1]));
+    displayPath("Recorded dispatch route");
+    return true;
+}
+
+void RoutingScreen::displayPath(const char* label)
+{
     // BFS chose the departments. Only the drawing needs the extra corridor turns.
     buildLine();
     const int hops = length_ - 1;
     status_ = length_ == 1 ? "Already at the destination. No hops needed." :
-        "Shortest route: " + to_string(hops) + (hops == 1 ? " hop" : " hops") +
+        string(label) + ": " + to_string(hops) + (hops == 1 ? " hop" : " hops") +
         " across " + to_string(length_) + " departments.";
-    return true;
 }
 
 int RoutingScreen::getRowCount() const { return availableCount_; }

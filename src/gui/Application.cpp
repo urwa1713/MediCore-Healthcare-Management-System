@@ -497,7 +497,13 @@ void Application::processEvents()
             if (activeIdx == ScreenManager::toIndex(ScreenId::EmergencyDesk))
             {
                 auto* emergency = static_cast<EmergencyScreen*>(screens_[activeIdx]);
-                if (const auto destination = emergency->consumeRouteDestination())
+                if (const auto historyRoute = emergency->consumeHistoryRoute())
+                {
+                    switchScreen(ScreenId::DepartmentRouting);
+                    auto* routing = static_cast<RoutingScreen*>(screens_[ScreenManager::toIndex(ScreenId::DepartmentRouting)]);
+                    routing->showRecordedRoute(historyRoute->departments, historyRoute->length);
+                }
+                else if (const auto destination = emergency->consumeRouteDestination())
                 {
                     switchScreen(ScreenId::DepartmentRouting);
                     auto* routing = static_cast<RoutingScreen*>(screens_[ScreenManager::toIndex(ScreenId::DepartmentRouting)]);

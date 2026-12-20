@@ -1165,20 +1165,53 @@ int main()
         assert(emergencies.peekHighestPriorityCase(root) && root.priorityScore == 100);
         click(emergency, 48, 469);
         assert(emergencies.getActiveCaseCount() == 1);
+        EmergencyCase second;
+        assert(emergencies.addSimulationCase(7, DemoEmergencyCategory::CriticalSimulation, 5, second));
         const auto blockedSave = std::filesystem::path(directory) / "emergencies.csv.tmp";
         assert(std::filesystem::create_directory(blockedSave));
         click(emergency, 48, 414);
-        assert(emergencies.getActiveCaseCount() == 1);
+        assert(emergencies.getActiveCaseCount() == 2);
         click(emergency, 220, 469);
         assert(emergencies.peekHighestPriorityCase(root) && root.caseID == 1);
         click(emergency, 48, 523);
         assert(!emergency.consumeRouteDestination());
+        click(emergency, 930, 100); // Dispatch History
+        click(emergency, 930, 503);
+        assert(!emergency.consumeHistoryRoute()); // A reverted dispatch has no history row.
         assert(std::filesystem::remove(blockedSave));
         click(emergency, 220, 469);
-        assert(emergencies.isHeapEmpty());
+        assert(emergencies.peekHighestPriorityCase(root) && root.caseID == second.caseID);
         click(emergency, 48, 523);
         assert(emergency.consumeRouteDestination() == 3);
         assert(!emergency.consumeRouteDestination());
+
+        click(emergency, 220, 469);
+        assert(emergencies.isHeapEmpty());
+        click(emergency, 930, 503); // Newest dispatch is selected.
+        const auto newest = emergency.consumeHistoryRoute();
+        assert(newest && newest->length == 3 && newest->departments[2] == 5);
+        assert(!emergency.consumeHistoryRoute());
+
+        emergency.onExit();
+        emergency.onEnter();
+        click(emergency, 456, 235); // Second row is the older dispatch.
+        click(emergency, 930, 503);
+        const auto older = emergency.consumeHistoryRoute();
+        assert(older && older->length == 3 && older->departments[0] == 0 &&
+               older->departments[1] == 1 && older->departments[2] == 3);
+        sf::RenderTexture historyPreview({layout::WindowWidth, layout::WindowHeight});
+        historyPreview.clear(theme::MainBackground);
+        emergency.renderToTarget(historyPreview, fonts.getRegular(), fonts.getBold());
+        historyPreview.display();
+        assert(historyPreview.getTexture().copyToImage().saveToFile("medicore_test_output/dispatch_history.png"));
+
+        RoutingScreen dispatchMap;
+        dispatchMap.bindBackend(graph);
+        assert(dispatchMap.showRecordedRoute(older->departments, older->length));
+        assert(dispatchMap.isAnimating());
+        assert(graph.removeEdge(1, 3));
+        assert(!dispatchMap.showRecordedRoute(older->departments, older->length));
+        assert(!dispatchMap.isAnimating());
         PersistenceReport report;
         assert(files.loadEmergencies(emergencies, report) && report.recordsLoaded == 0);
 
